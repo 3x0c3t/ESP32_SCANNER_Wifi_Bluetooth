@@ -1,14 +1,38 @@
-# ESP32_SCANNER_Wifi_Bluetooth
+# -3xØc3t- ESP32 NETWORK SCANNER
 
-Scanner Wi-Fi et Bluetooth Low Energy (BLE) avec interface Web embarquée sur ESP32.
+**ESP32 Wi-Fi & Bluetooth Low Energy Scanner**
 
-Projet Arduino destiné aux cartes ESP32 DevKit V1 / ESP-WROOM-32.
+Scanner de réseaux Wi-Fi et de périphériques Bluetooth Low Energy (BLE), équipé d'une interface Web embarquée et d'un système de reconnexion Wi-Fi automatique.
 
-L'objectif est de détecter les réseaux Wi-Fi environnants et les appareils Bluetooth BLE, puis de présenter les résultats dans une interface Web accessible depuis un navigateur.
+![ESP32](https://img.shields.io/badge/Hardware-ESP32-blue)
+![Arduino](https://img.shields.io/badge/Framework-Arduino-00979D)
+![WiFi](https://img.shields.io/badge/WiFi-2.4GHz-orange)
+![Bluetooth](https://img.shields.io/badge/Bluetooth-BLE-blue)
+![Interface](https://img.shields.io/badge/Web-HTML%20%7C%20CSS%20%7C%20JS-green)
 
 ---
 
-## 1. Matériel
+## 1. Présentation
+
+Ce projet utilise un ESP32 pour détecter les réseaux Wi-Fi environnants et les appareils Bluetooth Low Energy.
+
+Les résultats sont accessibles depuis une interface Web hébergée directement sur le microcontrôleur.
+
+L'ESP32 se connecte à un réseau Wi-Fi existant en mode Station (STA).
+
+Le système prend en charge deux réseaux Wi-Fi avec priorité automatique et reconnexion en cas de perte de connexion.
+
+**Objectifs :**
+- Scanner les réseaux Wi-Fi environnants.
+- Détecter les appareils Bluetooth BLE.
+- Afficher les informations dans une interface Web.
+- Permettre l'accès depuis le réseau local.
+- Assurer une reconnexion Wi-Fi automatique.
+- Maintenir le service mDNS après reconnexion.
+
+---
+
+## 2. Matériel
 
 | Élément | Configuration |
 |---|---|
@@ -16,38 +40,45 @@ L'objectif est de détecter les réseaux Wi-Fi environnants et les appareils Blu
 | Microcontrôleur | ESP-WROOM-32 |
 | Processeur | Dual-Core Xtensa LX6 |
 | Wi-Fi | 2.4 GHz 802.11 b/g/n |
-| Bluetooth | Bluetooth Classic + BLE (selon firmware) |
+| Bluetooth | Bluetooth Classic + BLE matériel |
+| Scanner implémenté | BLE |
 | Flash | 4 MB |
 | RAM | 520 KB SRAM |
 
-### Carte Arduino IDE
+### Configuration Arduino IDE
 
-- Board : ESP32 Dev Module
-- Flash Size : 4MB
-- Partition Scheme : configuration adaptée à la taille du firmware
-- Upload Speed : 460800 ou 921600 selon stabilité
-- CPU Frequency : 240 MHz
-- Core Debug Level : None
+| Paramètre | Valeur |
+|---|---|
+| Board | ESP32 Dev Module |
+| Flash Size | 4MB |
+| CPU Frequency | 240 MHz |
+| Upload Speed | 460800 |
+| Core Debug Level | None |
+| Partition Scheme | Adapté à la taille du firmware |
 
 ---
 
-## 2. Environnement logiciel
+## 3. Environnement logiciel
 
 | Logiciel | Configuration |
 |---|---|
-| OS de développement | Ubuntu Linux |
+| OS | Ubuntu Linux |
 | IDE | Arduino IDE / Arduino CLI |
 | Framework | Arduino |
-| ESP32 Core | 2.0.17 (référence de configuration) |
+| ESP32 Core | 3.x |
 | Langage | C++ |
-| Interface Web | HTML / CSS / JavaScript |
-| Serveur | WebServer ESP32 |
+| Interface | HTML / CSS / JavaScript |
+| Serveur HTTP | WebServer |
+| mDNS | ESPmDNS |
+| Bluetooth | ESP32 BLE |
 
-La compilation doit être vérifiée avec la version exacte du core ESP32 utilisée.
+Le projet utilise les API du framework Arduino ESP32.
+
+La compatibilité doit être vérifiée avec la version exacte du core utilisée pour la compilation.
 
 ---
 
-## 3. Structure du projet
+## 4. Architecture du projet
 
 ```text
 ESP32_SCANNER_Wifi_Bluetooth/
@@ -61,6 +92,9 @@ ESP32_SCANNER_Wifi_Bluetooth/
 │
 ├── BleScanner.h
 ├── BleScanner.cpp
+│
+├── ScanManager.h
+├── ScanManager.cpp
 │
 ├── WebServerManager.h
 ├── WebServerManager.cpp
@@ -77,102 +111,207 @@ ESP32_SCANNER_Wifi_Bluetooth/
 
 | Fichier | Fonction |
 |---|---|
-| `.ino` | Point d'entrée du programme |
-| `Config.h` | Paramètres généraux |
-| `WifiScanner.h/.cpp` | Gestion du scan Wi-Fi |
-| `BleScanner.h/.cpp` | Gestion du scan BLE |
+| `.ino` | Programme principal et gestion des connexions |
+| `Config.h` | Configuration générale et paramètres Wi-Fi |
+| `WifiScanner.h/.cpp` | Scanner des réseaux Wi-Fi |
+| `BleScanner.h/.cpp` | Scanner Bluetooth Low Energy |
+| `ScanManager.h/.cpp` | Gestion des opérations de scan |
 | `WebServerManager.h/.cpp` | Serveur HTTP et API |
-| `WebPage.h` | Assemblage des ressources Web |
+| `WebPage.h` | Assemblage de la page Web |
 | `HTML.h` | Structure HTML |
-| `CSS.h` | Mise en forme CSS |
-| `JS.h` | Interactions et actualisation des données |
+| `CSS.h` | Mise en forme de l'interface |
+| `JS.h` | Interactions et gestion des résultats |
 
 ---
 
-## 4. Fonctionnalités
+## 5. Gestion des connexions Wi-Fi
 
-### Wi-Fi Scanner
+L'ESP32 fonctionne en mode Station (STA).
 
-- Détection des réseaux Wi-Fi environnants.
-- Récupération des SSID.
-- Affichage des adresses MAC (BSSID).
-- Récupération de la puissance du signal RSSI.
-- Identification du canal Wi-Fi.
-- Identification du type de sécurité lorsqu'il est disponible.
+Deux réseaux Wi-Fi peuvent être configurés.
 
-### Bluetooth Low Energy Scanner
+### Priorité des réseaux
 
-- Détection des annonces BLE.
-- Récupération des adresses des périphériques.
-- Affichage des noms annoncés lorsqu'ils sont disponibles.
-- Mesure de la puissance du signal RSSI.
-- Affichage des appareils détectés pendant la fenêtre de scan.
+| Ordre | Réseau | Fonction |
+|---|---|---|
+| 1 | Wi-Fi Network 1 | Réseau prioritaire |
+| 2 | Wi-Fi Network 2 | Réseau secondaire |
 
-### Interface Web
+### Cycle de connexion
 
-- Interface accessible depuis un navigateur.
-- Affichage des résultats Wi-Fi.
-- Affichage des résultats BLE.
-- Communication avec l'ESP32 par API HTTP.
-- Actualisation des informations via JavaScript.
+1. Tentative de connexion au réseau 1.
+2. Attente maximale de 10 secondes.
+3. En cas d'échec, tentative sur le réseau 2.
+4. Attente maximale de 10 secondes.
+5. Si les deux réseaux échouent, nouvelle tentative après 5 secondes.
+6. En cas de perte de connexion, reprise du cycle depuis le réseau 1.
+
+### Configuration
+
+Les paramètres sont définis dans `Config.h`.
+
+```cpp
+#define DEVICE_HOSTNAME "ESP32-SCANNER"
+#define BLE_DEVICE_NAME "ESP32_SCANNER"
+
+#define WIFI_SSID_1 "YOUR_WIFI_1"
+#define WIFI_PASSWORD_1 "YOUR_PASSWORD_1"
+
+#define WIFI_SSID_2 "YOUR_WIFI_2"
+#define WIFI_PASSWORD_2 "YOUR_PASSWORD_2"
+
+#define WIFI_CONNECT_TIMEOUT_MS 10000
+#define WIFI_RECONNECT_INTERVAL_MS 5000
+
+#define WEB_SERVER_PORT 80
+#define SERIAL_BAUD_RATE 115200
+
+#define BLE_SCAN_SECONDS 4
+```
+
+Remplacer les identifiants par ceux des réseaux utilisés.
+
+Ne jamais publier de véritables identifiants Wi-Fi dans un dépôt public.
 
 ---
 
-## 5. Configuration Wi-Fi
+## 6. Gestion mDNS
 
-L'ESP32 fonctionne en mode point d'accès Wi-Fi (Access Point).
+Le projet utilise le service mDNS pour accéder à l'ESP32 sans connaître son adresse IP.
 
-| Paramètre | Valeur |
-|---|---|
-| SSID | ESP32_SCANNER |
-| Mot de passe | Scanner123 |
-| Adresse IP | 192.168.4.1 |
-| Mode | Access Point |
-
-### Connexion
-
-1. Alimenter l'ESP32.
-2. Rechercher le réseau `ESP32_SCANNER`.
-3. Se connecter avec le mot de passe `Scanner123`.
-4. Ouvrir un navigateur.
-5. Accéder à :
+Configuration :
 
 ```text
-http://192.168.4.1
+Hostname : ESP32-SCANNER
+Adresse  : http://ESP32-SCANNER.local
+Port     : 80
+```
+
+### Gestion automatique
+
+- Démarrage mDNS après connexion Wi-Fi.
+- Arrêt propre du service en cas de déconnexion.
+- Redémarrage automatique après reconnexion.
+- Publication du service HTTP.
+
+La résolution mDNS dépend de la compatibilité du système client et du réseau local.
+
+---
+
+## 7. Serveur Web et interface
+
+Le serveur HTTP est hébergé directement sur l'ESP32.
+
+L'interface est composée de trois ressources intégrées au firmware :
+
+- HTML : structure de la page.
+- CSS : présentation graphique.
+- JavaScript : interactions et affichage des résultats.
+
+Aucun serveur Web externe n'est nécessaire.
+
+### Accès à l'interface
+
+Depuis un appareil connecté au même réseau local :
+
+```text
+http://ESP32-SCANNER.local
+```
+
+Ou directement :
+
+```text
+http://ADRESSE_IP_DE_L_ESP32
+```
+
+L'adresse IP est attribuée par le routeur DHCP.
+
+### Fonctionnalités de l'interface
+
+**Informations réseau :**
+- SSID du réseau connecté.
+- Adresse IP de l'ESP32.
+- État du scanner.
+
+**Scanner Wi-Fi :**
+- SSID.
+- BSSID.
+- Puissance du signal RSSI.
+- Canal.
+- Type de sécurité.
+
+**Scanner Bluetooth BLE :**
+- Nom du périphérique.
+- Adresse MAC.
+- Puissance du signal RSSI.
+
+Les scans sont déclenchés depuis les boutons de l'interface.
+
+---
+
+## 8. API HTTP
+
+Le serveur expose trois routes HTTP.
+
+| Méthode | Endpoint | Fonction |
+|---|---|---|
+| GET | `/` | Interface Web |
+| GET | `/api/wifi` | Scan des réseaux Wi-Fi |
+| GET | `/api/ble` | Scan des périphériques BLE |
+
+Les résultats des scanners sont retournés au format JSON.
+
+### Exemple Wi-Fi
+
+```json
+{
+  "count": 1,
+  "networks": [
+    {
+      "ssid": "NETWORK_NAME",
+      "bssid": "AA:BB:CC:DD:EE:FF",
+      "rssi": -55,
+      "channel": 6,
+      "security": "WPA2"
+    }
+  ]
+}
+```
+
+### Exemple BLE
+
+```json
+{
+  "count": 1,
+  "devices": [
+    {
+      "name": "Bluetooth Device",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "rssi": -65
+    }
+  ]
+}
 ```
 
 ---
 
-## 6. API HTTP
-
-Le serveur Web expose les endpoints suivants :
-
-| Méthode | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Interface Web |
-| GET | `/api/wifi` | Résultats du scan Wi-Fi |
-| GET | `/api/ble` | Résultats du scan BLE |
-
-Les endpoints API retournent les données au format JSON.
-
----
-
-## 7. Compilation et téléversement
+## 9. Compilation et téléversement
 
 ### Arduino IDE
 
 1. Installer le support ESP32.
 2. Sélectionner `ESP32 Dev Module`.
 3. Ouvrir `ESP32_SCANNER_Wifi_Bluetooth.ino`.
-4. Vérifier les paramètres de compilation.
-5. Compiler.
-6. Connecter la carte en USB.
-7. Sélectionner le port série.
-8. Téléverser le programme.
+4. Vérifier `Config.h`.
+5. Configurer la partition Flash.
+6. Compiler.
+7. Connecter l'ESP32 en USB.
+8. Sélectionner le port série.
+9. Téléverser le firmware.
 
 ### Arduino CLI
 
-Identifier les cartes connectées :
+Identifier les cartes :
 
 ```bash
 arduino-cli board list
@@ -195,43 +334,21 @@ arduino-cli upload \
   .
 ```
 
-Adapter le port série selon la carte détectée.
+Moniteur série :
+
+```bash
+arduino-cli monitor \
+  -p /dev/ttyUSB0 \
+  -c baudrate=115200
+```
+
+Adapter le port série selon la carte utilisée.
 
 ---
 
-## 8. Gestion de la mémoire
+## 10. Diagnostic
 
-L'ESP32 dispose de ressources limitées.
-
-Les ressources HTML, CSS et JavaScript sont intégrées directement au firmware sous forme de fichiers d'en-tête C++.
-
-Cette architecture permet de distribuer un firmware autonome sans serveur externe.
-
-### Optimisations recommandées
-
-- Éviter les copies inutiles de chaînes `String`.
-- Limiter les allocations dynamiques.
-- Utiliser des chaînes constantes lorsque possible.
-- Limiter la taille des réponses JSON.
-- Éviter les tableaux de résultats surdimensionnés.
-- Réduire la taille des ressources HTML, CSS et JavaScript.
-- Éviter les bibliothèques inutilisées.
-
-### Vérification de la mémoire
-
-Arduino IDE affiche les informations suivantes après compilation :
-
-- Taille du programme (Flash).
-- Utilisation de la mémoire globale (RAM).
-- Mémoire restante pour les variables locales.
-
-Une compilation dépassant la limite de la partition sélectionnée doit être corrigée avant téléversement.
-
----
-
-## 9. Diagnostic
-
-### Vérifier la connexion série
+### Vérifier le port série
 
 ```bash
 ls /dev/ttyUSB*
@@ -243,15 +360,15 @@ ou :
 ls /dev/ttyACM*
 ```
 
-### Ajouter les permissions série
+### Permissions série
 
 ```bash
 sudo usermod -aG dialout $USER
 ```
 
-Une déconnexion/reconnexion de session peut être nécessaire.
+Une reconnexion de session peut être nécessaire.
 
-### Vérifier les cartes ESP32 installées
+### Vérifier le core ESP32
 
 ```bash
 arduino-cli core list
@@ -263,82 +380,126 @@ arduino-cli core list
 arduino-cli lib list
 ```
 
-### Compiler en mode détaillé
+### Vérifier la connectivité réseau
 
 ```bash
-arduino-cli compile \
-  --verbose \
-  --fqbn esp32:esp32:esp32 \
-  .
+ping ESP32-SCANNER.local
+```
+
+Ou :
+
+```bash
+ping ADRESSE_IP_DE_L_ESP32
+```
+
+### Tester le serveur HTTP
+
+```bash
+curl http://ESP32-SCANNER.local/
+```
+
+### Tester les API
+
+```bash
+curl http://ESP32-SCANNER.local/api/wifi
+```
+
+```bash
+curl http://ESP32-SCANNER.local/api/ble
 ```
 
 ---
 
-## 10. Limites connues
+## 11. Gestion de la mémoire
+
+Les ressources HTML, CSS et JavaScript sont intégrées directement dans le firmware sous forme de fichiers d'en-tête C++.
+
+Cette architecture permet de disposer d'un système autonome.
+
+Les principales contraintes concernent :
+
+- La taille du firmware en Flash.
+- Les allocations dynamiques.
+- Les chaînes de caractères.
+- La taille des réponses JSON.
+- Les résultats des scans Wi-Fi et BLE.
+
+Une compilation dépassant la capacité de la partition sélectionnée doit être corrigée avant le téléversement.
+
+---
+
+## 12. Limites connues
 
 ### Wi-Fi
 
-Le scanner détecte les points d'accès qui émettent des trames de gestion.
+Le scanner détecte les points d'accès Wi-Fi environnants.
 
-Il ne permet pas de connaître la liste des clients connectés à ces points d'accès.
+Il fournit notamment :
+- SSID.
+- BSSID.
+- RSSI.
+- Canal.
+- Sécurité.
+
+Il ne permet pas de connaître la liste des appareils connectés aux routeurs détectés.
 
 ### Bluetooth
 
-Le scanner utilise Bluetooth Low Energy (BLE).
+Le scanner utilise Bluetooth Low Energy.
+
+Il détecte les appareils émettant des annonces BLE pendant la fenêtre de scan.
 
 Il ne réalise pas de scan Bluetooth Classic.
 
-Les résultats dépendent des annonces reçues pendant la fenêtre de scan.
+Tous les périphériques présents ne sont donc pas nécessairement détectés.
 
-Tous les appareils présents ne sont donc pas nécessairement détectés.
+### Réseau
 
-### Matériel
-
-Les performances dépendent notamment :
-
-- De la version du framework ESP32.
-- De la mémoire disponible.
-- De la qualité de l'alimentation.
-- Des conditions radio environnantes.
+L'accès à l'interface dépend :
+- De la connexion Wi-Fi de l'ESP32.
+- Du réseau local.
+- De la configuration DHCP.
+- De la résolution mDNS si cette dernière est utilisée.
 
 ---
 
-## 11. Sécurité
+## 13. Sécurité
 
-Le point d'accès Wi-Fi utilise actuellement des identifiants définis dans la configuration du firmware.
+Quelques recommandations :
 
-Pour une utilisation hors environnement de test :
-
-- Modifier le mot de passe par défaut.
+- Utiliser des mots de passe Wi-Fi personnels et sécurisés.
+- Ne jamais publier les identifiants dans GitHub.
 - Ne pas exposer le serveur HTTP directement sur Internet.
-- Limiter l'accès physique à la carte.
-- Respecter la réglementation locale concernant l'utilisation des fréquences radio.
-
-Les informations détectées doivent être utilisées dans un cadre légal et respectueux de la vie privée.
+- Limiter l'accès au réseau local.
+- Respecter la réglementation locale concernant les fréquences radio.
+- Respecter la vie privée des appareils détectés.
 
 ---
 
-## 12. Évolutions possibles
+## 14. Évolutions possibles
 
 - Historique des réseaux détectés.
-- Export des résultats JSON ou CSV.
-- Filtrage par puissance du signal.
-- Tri des réseaux Wi-Fi.
-- Filtrage des appareils BLE.
-- Affichage graphique des niveaux RSSI.
+- Export JSON / CSV.
+- Filtrage des résultats.
+- Tri par puissance du signal.
+- Graphiques RSSI.
+- Statistiques de détection.
 - Optimisation de la mémoire Flash.
 - Amélioration de l'interface Web.
-- Ajout de statistiques en temps réel.
+- Surveillance de l'état du réseau.
 
 ---
 
-## 13. Licence
+## 15. Licence
 
 Projet personnel à vocation expérimentale, éducative et technique.
 
 ---
 
 **Projet :** ESP32_SCANNER_Wifi_Bluetooth  
+**Développeur :** 3x0c3t  
 **Plateforme :** ESP32 DevKit V1 / ESP-WROOM-32  
-**Développement :** Arduino / C++  
-**Interface :** HTML / CSS / JavaScript
+**Framework :** Arduino  
+**Langages :** C++ / HTML / CSS / JavaScript  
+
+**GitHub :** https://github.com/3x0c3t/ESP32_SCANNER_Wifi_Bluetooth
