@@ -16,14 +16,14 @@ const char HTML_CONTENT[] PROGMEM = R"HTML(
 
 <div class="container">
 
-    <h1>ESP32 NETWORK SCANNER</h1>
+    <h1>-3xØc3t- ESP32 NETWORK SCANNER</h1>
 
     <div class="card">
 
         <p class="status">● Scanner opérationnel</p>
 
-        <p>Réseau Wi-Fi : <strong id="networkName">Chargement...</strong></p>
-        <p>Adresse IP ESP32 : <strong id="espIp">Chargement...</strong></p>
+        <p>Point d'accès : <strong id="networkName">{{AP_SSID}}</strong></p>
+        <p>Adresse IP : <strong id="espIp">{{AP_IP}}</strong></p>
 
         <button id="wifiBtn" onclick="scanWifi()">SCAN WIFI</button>
         <button id="bleBtn" onclick="scanBle()">SCAN BLUETOOTH BLE</button>

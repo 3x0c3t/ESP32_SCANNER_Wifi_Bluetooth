@@ -9,9 +9,9 @@
 #define BLE_DEVICE_NAME "ESP32_SCANNER"
 
 // Identifiants du réseau Wi-Fi auquel se connecter
+// RETIRER LES "//" Pour activer votre réseau
 // #define WIFI_SSID "WIFI_SSID"
 // #define WIFI_PASSWORD "WIFI_PASSWORD"
-
 
 
 // Délai de connexion initiale
