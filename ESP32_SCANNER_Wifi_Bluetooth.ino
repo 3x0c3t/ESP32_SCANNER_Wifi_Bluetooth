@@ -1,6 +1,6 @@
 /*
   ESP32 WIFI + BLE SCANNER
-  Target: ESP32 DevKit V1 / ESP-WROOM-32
+  Target: ESP32 DevKit V1 / ESP32-WROOM
   Recommended Arduino-ESP32 Core: 2.0.17
 
   AP: ESP32_SCANNER
