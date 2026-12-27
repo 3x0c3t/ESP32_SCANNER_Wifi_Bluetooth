@@ -1,4 +1,5 @@
 #pragma once
+
 #include <Arduino.h>
 
 const char HTML_CONTENT[] PROGMEM = R"HTML(
@@ -7,41 +8,196 @@ const char HTML_CONTENT[] PROGMEM = R"HTML(
 <html lang="fr">
 
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ESP32 Network Scanner</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32 Network Scanner</title>
 </head>
 
 <body>
 
 <div class="container">
 
-    <h1>-3xØc3t- ESP32 NETWORK SCANNER</h1>
+    <!-- =================================================
+         EN-TETE
+         ================================================= -->
 
-    <div class="card">
+    <header class="page-header">
+        <h1>-3xØc3t- ESP32 NETWORK SCANNER</h1>
+    </header>
 
-        <p class="status">● Scanner opérationnel</p>
 
-        <p>Point d'accès : <strong id="networkName">{{AP_SSID}}</strong></p>
-        <p>Adresse IP : <strong id="espIp">{{AP_IP}}</strong></p>
+    <!-- =================================================
+         ETAT DE L'ESP32
+         ================================================= -->
 
-        <button id="wifiBtn" onclick="scanWifi()">SCAN WIFI</button>
-        <button id="bleBtn" onclick="scanBle()">SCAN BLUETOOTH BLE</button>
+    <section class="card connection-panel">
 
-    </div>
+        <div class="connection-status">
+            <span class="status-indicator">●</span>
+            <strong>Scanner opérationnel</strong>
+        </div>
+
+        <div class="connection-info">
+
+            <div>
+                <span class="info-label">Point d'accès</span>
+                <strong id="networkName">{{AP_SSID}}</strong>
+            </div>
+
+            <div>
+                <span class="info-label">Adresse IP</span>
+                <strong id="espIp">{{AP_IP}}</strong>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =================================================
+         CONFIGURATION DES SCANNERS
+         ================================================= -->
+
+    <section class="card settings-panel">
+
+        <div class="section-heading">
+            <h2>⚙️ Configuration des scanners</h2>
+            <span class="small">Paramètres enregistrés dans l'ESP32</span>
+        </div>
+
+
+        <div class="settings-grid">
+
+            <!-- CONFIGURATION WIFI -->
+
+            <div class="setting-box">
+
+                <h3>📡 Scanner Wi-Fi</h3>
+
+                <div class="setting-controls">
+
+                    <label class="switch-label">
+                        <input
+                            type="checkbox"
+                            id="wifiEnabled"
+                        >
+                        <span>Activer</span>
+                    </label>
+
+                    <label class="interval-label" for="wifiInterval">
+                        Intervalle
+                    </label>
+
+                    <input
+                        type="number"
+                        id="wifiInterval"
+                        min="5"
+                        max="3600"
+                        step="1"
+                        value="10"
+                    >
+
+                    <span class="unit">secondes</span>
+
+                </div>
+
+            </div>
+
+
+            <!-- CONFIGURATION BLE -->
+
+            <div class="setting-box">
+
+                <h3>🔵 Scanner Bluetooth BLE</h3>
+
+                <div class="setting-controls">
+
+                    <label class="switch-label">
+                        <input
+                            type="checkbox"
+                            id="bleEnabled"
+                        >
+                        <span>Activer</span>
+                    </label>
+
+                    <label class="interval-label" for="bleInterval">
+                        Intervalle
+                    </label>
+
+                    <input
+                        type="number"
+                        id="bleInterval"
+                        min="5"
+                        max="3600"
+                        step="1"
+                        value="10"
+                    >
+
+                    <span class="unit">secondes</span>
+
+                </div>
+
+                <p class="setting-note">
+                    Durée d'un scan BLE : 4 secondes.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- SAUVEGARDE -->
+
+        <div class="settings-actions">
+
+            <button id="saveSettingsBtn" onclick="saveSettings()">
+                ENREGISTRER LA CONFIGURATION
+            </button>
+
+            <p id="settingsStatus" class="settings-status">
+                Configuration chargée depuis l'ESP32.
+            </p>
+
+        </div>
+
+    </section>
+
+
+    <!-- =================================================
+         SCANNERS WIFI ET BLUETOOTH
+         ================================================= -->
 
     <div class="scanner-grid">
 
-        <!-- SCANNER WIFI -->
+
+        <!-- =============================================
+             SCANNER WIFI
+             ============================================= -->
+
         <section class="card scanner-panel">
 
-            <h2>📡 Réseaux Wi-Fi</h2>
+            <div class="scanner-header">
 
-            <p id="wifiStatus" class="small">En attente du scan...</p>
+                <h2>📡 Scanner Wi-Fi</h2>
+
+                <button
+                    id="wifiBtn"
+                    class="scan-button"
+                    onclick="scanWifi()"
+                >
+                    SCAN WIFI
+                </button>
+
+            </div>
+
+            <p id="wifiStatus" class="scanner-status">
+                En attente du scan...
+            </p>
 
             <div class="table-wrap">
 
                 <table>
+
                     <thead>
                         <tr>
                             <th>SSID</th>
@@ -53,22 +209,42 @@ const char HTML_CONTENT[] PROGMEM = R"HTML(
                     </thead>
 
                     <tbody id="wifiResults"></tbody>
+
                 </table>
 
             </div>
 
         </section>
 
-        <!-- SCANNER BLUETOOTH -->
+
+        <!-- =============================================
+             SCANNER BLUETOOTH BLE
+             ============================================= -->
+
         <section class="card scanner-panel">
 
-            <h2>🔵 Appareils Bluetooth BLE</h2>
+            <div class="scanner-header">
 
-            <p id="bleStatus" class="small">En attente du scan...</p>
+                <h2>🔵 Scanner Bluetooth BLE</h2>
+
+                <button
+                    id="bleBtn"
+                    class="scan-button"
+                    onclick="scanBle()"
+                >
+                    SCAN BLUETOOTH BLE
+                </button>
+
+            </div>
+
+            <p id="bleStatus" class="scanner-status">
+                En attente du scan...
+            </p>
 
             <div class="table-wrap">
 
                 <table>
+
                     <thead>
                         <tr>
                             <th>Nom</th>
@@ -78,6 +254,7 @@ const char HTML_CONTENT[] PROGMEM = R"HTML(
                     </thead>
 
                     <tbody id="bleResults"></tbody>
+
                 </table>
 
             </div>
@@ -86,9 +263,14 @@ const char HTML_CONTENT[] PROGMEM = R"HTML(
 
     </div>
 
-    <p class="small footer">
+
+    <!-- =================================================
+         PIED DE PAGE
+         ================================================= -->
+
+    <footer class="footer">
         ESP32 Scanner | Wi-Fi 2.4 GHz | Bluetooth Low Energy
-    </p>
+    </footer>
 
 </div>
 
