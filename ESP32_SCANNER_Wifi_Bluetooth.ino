@@ -1,19 +1,23 @@
 /*
  * =========================================================
- * ESP32 WIFI + BLE SCANNER
+ * ESP32 WIFI + BLUETOOTH SCANNER
  * =========================================================
  *
- * Target       : ESP32 DevKit V1 / ESP32-WROOM-32
- * WiFi Mode    : Station (STA)
- * IP           : DHCP
- * Hostname     : ESP32-SCANNER
- * Web Interface: HTTP
- * mDNS         : ESP32-SCANNER.local
+ * WIFI :
+ *   - Réseau 1 prioritaire
+ *   - Réseau 2 secondaire
+ *   - Timeout de 5 secondes par réseau
+ *   - Nouvelle tentative toutes les 5 secondes
+ *   - Reconnexion automatique
+ *
+ * SERVICES :
+ *   - Serveur HTTP
+ *   - Scanner BLE
+ *   - mDNS
  *
  * =========================================================
  */
 
-#include <Arduino.h>
 #include <WiFi.h>
 #include <ESPmDNS.h>
 
@@ -25,111 +29,154 @@
 // GLOBAL VARIABLES
 // =========================================================
 
-unsigned long lastReconnectAttempt = 0;
-
 bool mdnsStarted = false;
 
+unsigned long lastReconnectAttempt = 0;
+
 // =========================================================
-// MDNS
+// mDNS STOP
 // =========================================================
 
-void startMDNS() {
+void stopMDNS() {
 
     if (mdnsStarted) {
-        return;
-    }
 
-    if (MDNS.begin(DEVICE_HOSTNAME)) {
+        Serial.println("[mDNS] Arrêt du service...");
 
-        mdnsStarted = true;
+        MDNS.end();
 
-        MDNS.addService("http", "tcp", WEB_SERVER_PORT);
-
-        Serial.println(F("[MDNS] Service actif"));
-
-        Serial.print(F("[MDNS] Hostname : "));
-        Serial.println(DEVICE_HOSTNAME);
-
-        Serial.print(F("[MDNS] Adresse : http://"));
-        Serial.print(DEVICE_HOSTNAME);
-        Serial.println(F(".local"));
-
-    } else {
-
-        Serial.println(F("[MDNS] Échec initialisation"));
-
+        mdnsStarted = false;
     }
 }
 
 // =========================================================
-// WIFI CONNECTION
+// mDNS START
 // =========================================================
 
-void connectWiFi() {
+void startMDNS() {
 
-    Serial.println();
-    Serial.println(F("[WIFI] Connexion au réseau..."));
-
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false);
-
-    WiFi.setHostname(DEVICE_HOSTNAME);
-
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-    unsigned long startAttempt = millis();
-
-    while (WiFi.status() != WL_CONNECTED &&
-           millis() - startAttempt < WIFI_CONNECT_TIMEOUT_MS) {
-
-        delay(500);
-        Serial.print(".");
+    if (mdnsStarted || WiFi.status() != WL_CONNECTED) {
+        return;
     }
 
-    Serial.println();
+    Serial.println("[mDNS] Démarrage...");
 
-    if (WiFi.status() == WL_CONNECTED) {
+    if (MDNS.begin(DEVICE_HOSTNAME)) {
 
-        Serial.println(F("[WIFI] Connexion réussie"));
+        MDNS.addService("http", "tcp", WEB_SERVER_PORT);
 
-        Serial.print(F("[WIFI] SSID       : "));
-        Serial.println(WiFi.SSID());
+        mdnsStarted = true;
 
-        Serial.print(F("[WIFI] Hostname   : "));
-        Serial.println(WiFi.getHostname());
-
-        Serial.print(F("[WIFI] Adresse IP : "));
-        Serial.println(WiFi.localIP());
-
-        Serial.print(F("[WIFI] Passerelle : "));
-        Serial.println(WiFi.gatewayIP());
-
-        Serial.print(F("[WIFI] RSSI       : "));
-        Serial.print(WiFi.RSSI());
-        Serial.println(F(" dBm"));
-
-        Serial.print(F("[WIFI] MAC        : "));
-        Serial.println(WiFi.macAddress());
-
-        startMDNS();
-
-        Serial.println();
-        Serial.println(F("[WIFI] Interface Web disponible :"));
-
-        Serial.print(F("http://"));
-        Serial.println(WiFi.localIP());
-
-        Serial.print(F("http://"));
+        Serial.println("[mDNS] Service actif.");
+        Serial.print("[mDNS] Adresse : http://");
         Serial.print(DEVICE_HOSTNAME);
-        Serial.println(F(".local"));
+        Serial.println(".local");
 
     } else {
 
-        Serial.println(F("[WIFI] Échec de connexion"));
+        Serial.println("[mDNS] Échec du démarrage.");
+    }
+}
 
+// =========================================================
+// CLEAN WIFI DISCONNECTION
+// =========================================================
+
+void resetWiFi() {
+
+    stopMDNS();
+
+    WiFi.disconnect(true, false);
+
+    delay(250);
+
+    WiFi.mode(WIFI_STA);
+
+    WiFi.setHostname(DEVICE_HOSTNAME);
+}
+
+// =========================================================
+// TRY ONE WIFI NETWORK
+// =========================================================
+
+bool tryWiFiNetwork(const char* ssid, const char* password) {
+
+    Serial.println();
+    Serial.println("--------------------------------");
+    Serial.print("[WiFi] Tentative : ");
+    Serial.println(ssid);
+    Serial.println("--------------------------------");
+
+    // Nettoyage de la connexion précédente
+    resetWiFi();
+
+    WiFi.begin(ssid, password);
+
+    unsigned long startTime = millis();
+
+    while (millis() - startTime < WIFI_CONNECT_TIMEOUT_MS) {
+
+        if (WiFi.status() == WL_CONNECTED) {
+
+            Serial.println();
+            Serial.println("[WiFi] Connexion réussie !");
+            Serial.print("[WiFi] Réseau : ");
+            Serial.println(WiFi.SSID());
+
+            Serial.print("[WiFi] Adresse IP : ");
+            Serial.println(WiFi.localIP());
+
+            Serial.print("[WiFi] Signal RSSI : ");
+            Serial.print(WiFi.RSSI());
+            Serial.println(" dBm");
+
+            return true;
+        }
+
+        Serial.print(".");
+
+        delay(250);
     }
 
+    Serial.println();
+
+    Serial.print("[WiFi] Échec de connexion à ");
+    Serial.println(ssid);
+
+    resetWiFi();
+
+    return false;
+}
+
+// =========================================================
+// WIFI CONNECTION CYCLE
+// =========================================================
+
+bool connectWiFi() {
+
+    // Réseau 1 : priorité
+    if (tryWiFiNetwork(WIFI_SSID_1, WIFI_PASSWORD_1)) {
+
+        startMDNS();
+
+        return true;
+    }
+
+    // Réseau 2 : secondaire
+    if (tryWiFiNetwork(WIFI_SSID_2, WIFI_PASSWORD_2)) {
+
+        startMDNS();
+
+        return true;
+    }
+
+    Serial.println();
+    Serial.println("[WiFi] Aucun réseau disponible.");
+    Serial.println("[WiFi] Nouvelle tentative dans 5 secondes.");
+
     lastReconnectAttempt = millis();
+
+    return false;
 }
 
 // =========================================================
@@ -140,57 +187,49 @@ void setup() {
 
     Serial.begin(SERIAL_BAUD_RATE);
 
-    delay(500);
+    delay(1000);
 
     Serial.println();
-    Serial.println(F("========================================"));
-    Serial.println(F("       ESP32 WIFI + BLE SCANNER"));
-    Serial.println(F("========================================"));
+    Serial.println("================================");
+    Serial.println(" ESP32 WIFI + BLE SCANNER");
+    Serial.println("================================");
 
-    Serial.print(F("[SYSTEM] Hostname : "));
-    Serial.println(DEVICE_HOSTNAME);
-
+    // -----------------------------------------------------
     // WIFI
+    // -----------------------------------------------------
+
+    WiFi.persistent(false);
+
+    WiFi.setAutoReconnect(false);
+
+    WiFi.mode(WIFI_STA);
+
+    WiFi.setHostname(DEVICE_HOSTNAME);
+
     connectWiFi();
 
-    // BLUETOOTH LOW ENERGY
+    // -----------------------------------------------------
+    // BLUETOOTH BLE
+    // -----------------------------------------------------
+
     Serial.println();
-    Serial.println(F("[BLE] Initialisation..."));
+    Serial.println("[BLE] Initialisation...");
 
     initBleScanner();
 
-    Serial.println(F("[BLE] Initialisation terminée"));
+    // -----------------------------------------------------
+    // HTTP SERVER
+    // -----------------------------------------------------
 
-    // WEB SERVER
     Serial.println();
-    Serial.println(F("[HTTP] Initialisation du serveur..."));
+    Serial.println("[HTTP] Initialisation...");
 
     initWebServer();
 
-    Serial.println(F("[HTTP] Serveur initialisé"));
-
-    // READY
     Serial.println();
-    Serial.println(F("========================================"));
-    Serial.println(F("          SCANNER READY"));
-    Serial.println(F("========================================"));
-
-    if (WiFi.status() == WL_CONNECTED) {
-
-        Serial.print(F("[READY] URL : http://"));
-        Serial.println(WiFi.localIP());
-
-        Serial.print(F("[READY] URL : http://"));
-        Serial.print(DEVICE_HOSTNAME);
-        Serial.println(F(".local"));
-
-    } else {
-
-        Serial.println(F("[WAIT] Wi-Fi non disponible"));
-
-    }
-
-    Serial.println(F("========================================"));
+    Serial.println("================================");
+    Serial.println("[SYSTEM] Initialisation terminée");
+    Serial.println("================================");
 }
 
 // =========================================================
@@ -199,28 +238,50 @@ void setup() {
 
 void loop() {
 
-    // HTTP SERVER
-    handleWebServerClient();
+    // -----------------------------------------------------
+    // WIFI CONNECTED
+    // -----------------------------------------------------
 
-    // WIFI RECONNECTION
-    if (WiFi.status() != WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED) {
 
-        if (millis() - lastReconnectAttempt >=
-            WIFI_RECONNECT_INTERVAL_MS) {
+        // Redémarrage mDNS si nécessaire
+        if (!mdnsStarted) {
+            startMDNS();
+        }
+    }
+
+    // -----------------------------------------------------
+    // WIFI DISCONNECTED
+    // -----------------------------------------------------
+
+    else {
+
+        // Arrêt mDNS
+        if (mdnsStarted) {
+            stopMDNS();
+        }
+
+        // Nouvelle tentative toutes les 5 secondes
+        if (millis() - lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL_MS) {
 
             Serial.println();
-            Serial.println(F("[WIFI] Connexion perdue"));
+            Serial.println("[WiFi] Reconnexion automatique...");
 
-            if (mdnsStarted) {
-                MDNS.end();
-                mdnsStarted = false;
-            }
-
-            Serial.println(F("[WIFI] Nouvelle tentative..."));
+            lastReconnectAttempt = millis();
 
             connectWiFi();
         }
     }
 
-    delay(2);
+    // -----------------------------------------------------
+    // HTTP SERVER
+    // -----------------------------------------------------
+
+    handleWebServerClient();
+
+    // -----------------------------------------------------
+    // LOOP DELAY
+    // -----------------------------------------------------
+
+    delay(10);
 }
