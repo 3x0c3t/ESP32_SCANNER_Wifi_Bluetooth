@@ -23,6 +23,7 @@
 
 #include "Config.h"
 #include "BleScanner.h"
+#include "ScanManager.h"
 #include "WebServerManager.h"
 
 // =========================================================
